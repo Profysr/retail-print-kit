@@ -37,17 +37,17 @@ function renderBlock(block: Block, scope: Scope, b: OpBuilder): void {
       b.drawLine(block.char ?? '-');
       break;
     case 'row':
-      b.tableCustom(block.cells.map((c) => ({ text: interpolate(c.value, scope), width: c.width, align: c.align ?? 'LEFT' })));
+      b.tableCustom(block.cells.map((c) => ({ text: interpolate(c.value, scope), width: c.width, align: c.align ?? 'LEFT', style: c.style })));
       break;
     case 'table': {
       const rows = evaluate(block.rows, scope);
       if (block.header !== false && block.columns.some((c) => c.header)) {
-        b.tableCustom(block.columns.map((c) => ({ text: c.header ?? '', width: c.width, align: c.align ?? 'LEFT' })));
+        b.tableCustom(block.columns.map((c) => ({ text: c.header ?? '', width: c.width, align: c.align ?? 'LEFT', style: c.style })));
       }
       if (!Array.isArray(rows)) break;
       rows.forEach((row, index) => {
         const rowScope: Scope = { root: scope.root, current: row, index };
-        const cells: TableCell[] = block.columns.map((c) => ({ text: interpolate(c.value, rowScope), width: c.width, align: c.align ?? 'LEFT' }));
+        const cells: TableCell[] = block.columns.map((c) => ({ text: interpolate(c.value, rowScope), width: c.width, align: c.align ?? 'LEFT', style: c.style }));
         b.tableCustom(cells);
       });
       break;

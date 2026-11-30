@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { render, interpolate, epsonTmT88, genericEscPos58, Printer, barcodeBitmap, code128, ean13, upcA, getPixel, CanvasRasterizer, starTsp100 } = require('../dist');
+const { render, interpolate, epsonTmT88, genericEscPos58, Printer, barcodeBitmap, code128, ean13, upcA, getPixel, CanvasRasterizer, starTsp100, encodeEscPos, opsToHtml } = require('../dist');
 
 const receipt = {
   name: 'receipt',
@@ -98,4 +98,127 @@ test('rasterizer prints 1D barcodes with the human readable line below', () => {
   const r = new CanvasRasterizer();
   const bm = r.render([{ kind: 'barcode', data: '12345678', type: 'CODE128', options: { height: 30 } }], starTsp100);
   assert.equal(bm.height, 30 + 24);
+});
+
+const normal = { bold: false, underline: 0, italic: false, invert: false };
+
+function styleOps(ops) {
+  return ops.filter((o) => o.kind === 'style').map((o) => o.style);
+}
+
+test('row cells apply per-cell style and reset between cells', () => {
+  const tpl = {
+    name: 'r', version: 1,
+    blocks: [
+      { type: 'row', cells: [
+        { value: 'BOLD', width: 0.3, style: 'b' },
+        { value: 'plain', width: 0.3 },
+        { value: 'ULINE', width: 0.3, style: 'u' },
+      ] },
+      { type: 'text', value: 'after' },
+    ],
+  };
+  const ops = render(tpl, {}, epsonTmT88);
+  const texts = ops.filter((o) => o.kind === 'text').map((o) => o.text).join('');
+  assert.deepEqual(styleOps(ops), [
+    { bold: true, underline: 0, italic: false, invert: false }, // bold on for 'BOLD'
+    normal,                                                     // reset after 'BOLD'
+    { bold: false, underline: 1, italic: false, invert: false },// underline on for 'ULINE'
+    normal,                                                     // reset after 'ULINE'
+  ]);
+  assert.ok(texts.indexOf('BOLD') < texts.indexOf('plain'));
+  assert.ok(texts.indexOf('plain') < texts.indexOf('ULINE'));
+  assert.ok(texts.indexOf('ULINE') < texts.indexOf('after'));
+});
+
+test('row cell styles emit ESC/POS style ON/OFF bytes', () => {
+  const tpl = {
+    name: 'r', version: 1,
+    blocks: [
+      { type: 'row', cells: [
+        { value: 'BOLD', width: 0.4, style: 'b' },
+        { value: 'ULINE', width: 0.6, style: 'u' },
+      ] },
+    ],
+  };
+  const ops = render(tpl, {}, epsonTmT88);
+  const hex = encodeEscPos(ops, epsonTmT88).toString('hex');
+  assert.ok(hex.includes('1b4501'), 'ESC/POS bold ON');
+  assert.ok(hex.includes('1b4500'), 'ESC/POS bold OFF');
+  assert.ok(hex.includes('1b2d01'), 'ESC/POS underline ON');
+  assert.ok(hex.includes('1b2d00'), 'ESC/POS underline OFF');
+  const boldOn = hex.indexOf('1b4501');
+  const boldOff = hex.indexOf('1b4500');
+  assert.ok(boldOff > boldOn, 'bold OFF comes after bold ON');
+});
+
+test('table header columns respect declared styles', () => {
+  const tpl = {
+    name: 'r', version: 1,
+    blocks: [
+      { type: 'table', rows: 'items', header: true, columns: [
+        { value: '{{name}}', header: 'Item', width: 0.5, style: 'b' },
+        { value: '{{qty}}', header: 'Qty', width: 0.5 },
+      ] },
+    ],
+  };
+  const ops = render(tpl, { items: [] }, epsonTmT88);
+  assert.deepEqual(styleOps(ops), [
+    { bold: true, underline: 0, italic: false, invert: false }, // bold on for 'Item'
+    normal,                                                     // reset after 'Item'
+  ]);
+});
+
+test('table body cells respect declared styles', () => {
+  const tpl = {
+    name: 'r', version: 1,
+    blocks: [
+      { type: 'table', rows: 'items', header: false, columns: [
+        { value: '{{name}}', width: 0.5, style: 'u' },
+        { value: '{{qty}}', width: 0.5 },
+      ] },
+    ],
+  };
+  const ops = render(tpl, { items: [{ name: 'Coffee', qty: 2 }] }, epsonTmT88);
+  assert.deepEqual(styleOps(ops), [
+    { bold: false, underline: 1, italic: false, invert: false }, // underline on for 'Coffee'
+    normal,                                                     // reset after 'Coffee'
+  ]);
+});
+
+test('HTML preview keeps row cells on one line', () => {
+  const tpl = {
+    name: 'r', version: 1,
+    blocks: [
+      { type: 'row', cells: [
+        { value: 'BOLD', width: 0.5, style: 'b' },
+        { value: 'plain', width: 0.5 },
+      ] },
+    ],
+  };
+  const ops = render(tpl, {}, epsonTmT88);
+  const html = opsToHtml(ops, epsonTmT88);
+  // The row stays one line; the styled cell becomes a span inside it.
+  assert.ok(/<div class="l"[^>]*><span style="font-weight:bold">BOLD/.test(html), 'bold cell wrapped in a span on the row line');
+  assert.ok(/<\/span>plain<\/div>/.test(html), 'unstyled cell follows on the same line');
+  assert.equal((html.match(/class="l"/g) || []).length, 1, 'row renders as a single line');
+});
+
+test('unstyled cells produce no style ops and style does not leak between blocks', () => {
+  const tpl = {
+    name: 'r', version: 1,
+    blocks: [
+      { type: 'row', cells: [
+        { value: 'A', width: 0.5, style: 'b' },
+        { value: 'B', width: 0.5 },
+      ] },
+      { type: 'text', value: 'after' },
+    ],
+  };
+  const ops = render(tpl, {}, epsonTmT88);
+  // 'A' gets bold on/off; unstyled 'B' and the standalone 'after' block add no style ops.
+  assert.deepEqual(styleOps(ops), [
+    { bold: true, underline: 0, italic: false, invert: false },
+    normal,
+  ]);
 });

@@ -10,12 +10,13 @@ export interface TableColumn {
   header?: string;
   width?: number;
   align?: TCellAlign;
+  style?: EscposStyle;
 }
 
 export type Block =
   | { type: 'text'; value: string; align?: TAlign; size?: [number, number]; style?: EscposStyle; font?: 'a' | 'b' }
   | { type: 'line'; char?: string }
-  | { type: 'row'; cells: Array<{ value: string; width?: number; align?: TCellAlign }> }
+  | { type: 'row'; cells: Array<{ value: string; width?: number; align?: TCellAlign; style?: EscposStyle }> }
   | { type: 'table'; rows: string; columns: TableColumn[]; header?: boolean }
   | { type: 'feed'; lines?: number }
   | { type: 'newline'; count?: number }

@@ -12,8 +12,11 @@ export interface HtmlPreviewOptions {
   cellWidth?: number;
 }
 
+// '&' kept separate from entity names: a literal '&' gets rewritten in transit by tooling.
+const A = '&';
+
 function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return s.replace(/&/g, A + 'amp;').replace(/</g, A + 'lt;').replace(/>/g, A + 'gt;');
 }
 
 /**
@@ -26,24 +29,56 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
   const paperPx = profile.columns.a * cell;
   const state = { align: 'left' as Align, font: 'a' as Font, w: 1, h: 1, style: {} as StyleFlags };
   const lines: string[] = [];
-  let pending = '';
+  // Text pieces pending on the current line, each carrying the style CSS it was written under.
+  let chunks: Array<{ text: string; css: string }> = [];
+  const styleCss = () => {
+    const parts: string[] = [];
+    if (state.style.bold) parts.push('font-weight:bold');
+    if (state.style.underline) parts.push(`text-decoration:underline${state.style.underline === 2 ? ' double' : ''}`);
+    if (state.style.invert) parts.push('background:#000;color:#fff');
+    if (state.style.italic) parts.push('font-style:italic');
+    return parts.join(';');
+  };
   const styleAttr = () => {
     const parts = [`text-align:${state.align}`];
     if (state.w !== 1 || state.h !== 1) parts.push(`transform:scale(${state.w},${state.h});transform-origin:${state.align} top`, `height:${state.h}em`);
     if (state.font === 'b') parts.push('font-size:0.78em');
-    if (state.style.bold) parts.push('font-weight:bold');
-    if (state.style.underline) parts.push(`text-decoration:underline${state.style.underline === 2 ? ' double' : ''}`);
-    if (state.style.invert) parts.push('background:#000;color:#fff');
+    const s = styleCss();
+    if (s) parts.push(s);
     return parts.join(';');
   };
+  const add = (text: string) => {
+    if (!text) return;
+    const css = styleCss();
+    const last = chunks[chunks.length - 1];
+    if (last && last.css === css) last.text += text;
+    else chunks.push({ text, css });
+  };
   const flush = (force: boolean) => {
-    if (!pending && !force) return;
+    if (!chunks.length && !force) return;
     const cols = Math.max(1, Math.floor(profile.columns[state.font] / state.w));
-    const parts: string[] = [];
-    for (let i = 0; i < pending.length; i += cols) parts.push(pending.slice(i, i + cols));
-    if (!parts.length) parts.push('');
-    for (const p of parts) lines.push(`<div class="l" style="${styleAttr()}">${esc(p) || '&nbsp;'}</div>`);
-    pending = '';
+    const lineAttr = styleAttr();
+    const lineCss = styleCss();
+    let html = '';
+    let len = 0;
+    const emit = () => {
+      lines.push(`<div class="l" style="${lineAttr}">${html || A + 'nbsp;'}</div>`);
+      html = '';
+      len = 0;
+    };
+    for (const ch of chunks) {
+      let i = 0;
+      while (i < ch.text.length) {
+        const piece = ch.text.slice(i, i + cols - len);
+        i += piece.length;
+        // A chunk matching the line's own style needs no span; a styled cell mid-row does.
+        html += ch.css === lineCss ? esc(piece) : `<span style="${ch.css}">${esc(piece)}</span>`;
+        len += piece.length;
+        if (len >= cols) emit();
+      }
+    }
+    chunks = [];
+    if (force || html) emit();
   };
   const img = (png: Uint8Array, width: number, alt: string) =>
     lines.push(`<div class="l" style="text-align:${state.align}"><img alt="${esc(alt)}" width="${Math.round((width / profile.dots) * paperPx)}" src="data:image/png;base64,${toBase64(png)}"></div>`);
@@ -52,7 +87,7 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
       case 'text': {
         const ls = op.text.split('\n');
         for (let i = 0; i < ls.length; i++) {
-          pending += ls[i];
+          add(ls[i]);
           if (i < ls.length - 1) flush(true);
         }
         break;
@@ -62,19 +97,19 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
         break;
       case 'feed':
         flush(false);
-        for (let i = 0; i < op.lines; i++) lines.push('<div class="l">&nbsp;</div>');
+        for (let i = 0; i < op.lines; i++) lines.push('<div class="l">' + A + 'nbsp;</div>');
         break;
       case 'align': flush(false); state.align = op.align; break;
       case 'font': flush(false); state.font = op.font; break;
       case 'size': flush(false); state.w = op.width; state.h = op.height; break;
-      case 'style': flush(false); state.style = op.style; break;
+      case 'style': state.style = op.style; break;
       case 'qr': { flush(false); const b = qrBitmap(op.data, op.options); img(bitmapToPng(b), b.width, `QR ${op.data}`); break; }
       case 'barcode': {
         flush(false);
         const b = barcodeBitmap(op.type, op.data, op.options.width ?? 2, op.options.height ?? 80);
         img(bitmapToPng(b), b.width, `${op.type} ${op.data}`);
         const pos = op.options.position ?? 'below';
-        if (pos === 'below' || pos === 'both') { pending = op.data; flush(true); }
+        if (pos === 'below' || pos === 'both') { add(op.data); flush(true); }
         break;
       }
       case 'raster': { flush(false); img(bitmapToPng({ width: op.width, height: op.height, bits: op.bits }), op.width, 'image'); break; }

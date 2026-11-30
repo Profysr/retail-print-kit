@@ -139,12 +139,26 @@ export class OpBuilder {
     const wrap = options.wrap !== false;
     const lines = cells.map((c, i) => (wrap ? wrapText(c.text ?? '', widths[i]) : [String(c.text ?? '').slice(0, widths[i])]));
     const rows = Math.max(1, ...lines.map((l) => l.length));
+    const styled = cells.some((c) => c.style && c.style !== 'normal');
     for (let r = 0; r < rows; r++) {
-      let line = '';
-      cells.forEach((c, i) => {
-        line += pad(lines[i][r] ?? '', widths[i], c.align ?? 'LEFT');
-      });
-      this.text(line.replace(/\s+$/, ''));
+      const segs = cells.map((c, i) => pad(lines[i][r] ?? '', widths[i], c.align ?? 'LEFT'));
+      if (!styled) {
+        // Original single-op path: unstyled rows are byte- and op-identical to before.
+        this.text(segs.join('').replace(/\s+$/, ''));
+        continue;
+      }
+      // Trim only what the printer would drop: the row's trailing spaces.
+      const end = segs.join('').replace(/\s+$/, '').length;
+      let pos = 0;
+      for (let i = 0; i < segs.length && pos < end; i++) {
+        const seg = segs[i].slice(0, Math.max(0, end - pos));
+        pos += segs[i].length;
+        const s = cells[i].style;
+        if (s && s !== 'normal') this.style(s);
+        this.print(seg);
+        if (s && s !== 'normal') this.style('normal');
+      }
+      this.text(''); // row terminator (text() appends "\n")
     }
     return this;
   }
