@@ -45,6 +45,14 @@ test('HTML preview keeps lines, styles and inlines a QR', () => {
   assert.ok(new Printer(t, epsonTmT88).text('hi').toHtml().includes('>hi<'));
 });
 
+test('a line of exactly the column count does not add a blank line', () => {
+  const b = new OpBuilder(epsonTmT88);
+  b.text('x'.repeat(48));
+  b.tableCustom([{ text: 'A', width: 1, style: 'b' }]);
+  const html = opsToHtml(b.operations, epsonTmT88, { document: false });
+  assert.equal((html.match(/<div class="l"/g) || []).length, 2, 'no phantom blank after a full-width line or a styled row');
+});
+
 test('PNG preview renders through the canvas rasterizer', () => {
   const b = new OpBuilder(epsonTmT88).text('hello');
   const png = opsToPng(b.operations, epsonTmT88);

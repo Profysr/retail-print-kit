@@ -17,7 +17,7 @@ const A = '&';
 
 function esc(s: string): string {
   return s.replace(/&/g, A + 'amp;').replace(/</g, A + 'lt;').replace(/>/g, A + 'gt;');
-}
+  }
 
 /**
  * Paper-like HTML of the ops: monospaced lines at the profile's column count, with size, style,
@@ -61,10 +61,12 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
     const lineCss = styleCss();
     let html = '';
     let len = 0;
+    let pushed = false;
     const emit = () => {
       lines.push(`<div class="l" style="${lineAttr}">${html || A + 'nbsp;'}</div>`);
       html = '';
       len = 0;
+      pushed = true;
     };
     for (const ch of chunks) {
       let i = 0;
@@ -78,7 +80,9 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
       }
     }
     chunks = [];
-    if (force || html) emit();
+    // A full line was already emitted above; only flush the remainder, or an empty
+    // forced line when this flush produced nothing (newline blocks).
+    if (html || (force && !pushed)) emit();
   };
   const img = (png: Uint8Array, width: number, alt: string) =>
     lines.push(`<div class="l" style="text-align:${state.align}"><img alt="${esc(alt)}" width="${Math.round((width / profile.dots) * paperPx)}" src="data:image/png;base64,${toBase64(png)}"></div>`);
