@@ -54,6 +54,11 @@ export function encodeEscPos(ops: Op[], profile: Profile): Buffer {
       case 'font':
         out.push([ESC, 0x4d, op.font === 'a' ? 0 : 1]);
         break;
+      case 'printArea': {
+        out.push([GS, 0x4c, op.leftMargin & 0xff, (op.leftMargin >> 8) & 0xff]);
+        out.push([GS, 0x57, op.width & 0xff, (op.width >> 8) & 0xff]);
+        break;
+      }
       case 'size': {
         const w = clamp(op.width, 1, 8) - 1;
         const h = clamp(op.height, 1, 8) - 1;

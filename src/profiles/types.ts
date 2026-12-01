@@ -20,6 +20,8 @@ export interface Profile {
   columns: { a: number; b: number };
   /** iconv-lite encoding name used for text. */
   encoding: string;
+  /** Default font ('a' or 'b') used for text blocks that don't set block.font. Defaults to 'a'. */
+  defaultFont?: 'a' | 'b';
   /** ESC t n value selected on open; null leaves the printer default. */
   codepage: number | null;
   /** Full/partial cut using GS V 65/66 with feed (Epson) or GS V 0/1 after LF feed (legacy). */

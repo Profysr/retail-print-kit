@@ -31,6 +31,7 @@ export type Op =
   | { kind: 'feed'; lines: number }
   | { kind: 'align'; align: Align }
   | { kind: 'font'; font: Font }
+  | { kind: 'printArea'; leftMargin: number; width: number }
   | { kind: 'size'; width: number; height: number }
   | { kind: 'style'; style: StyleFlags }
   | { kind: 'lineSpacing'; dots: number | null }

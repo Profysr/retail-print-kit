@@ -6,6 +6,7 @@ const epsonBase = {
   paper: 80 as const,
   dots: 576,
   columns: { a: 48, b: 64 },
+  defaultFont: 'a' as const,
   encoding: 'cp437',
   codepage: 0,
   cut: 'feed-and-cut' as const,

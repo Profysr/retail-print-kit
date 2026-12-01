@@ -28,11 +28,15 @@ interface State {
   bold: boolean;
   underline: 0 | 1 | 2;
   invert: boolean;
+  /** GS L: left margin in dots. */
+  left: number;
+  /** GS W: print area width in dots. */
+  area: number;
 }
 
 type Item =
   | { type: 'line'; text: string; state: State; y: number; height: number }
-  | { type: 'bitmap'; bitmap: Bitmap; align: Align; y: number; height: number }
+  | { type: 'bitmap'; bitmap: Bitmap; align: Align; left: number; area: number; y: number; height: number }
   | { type: 'gap'; y: number; height: number };
 
 /**
@@ -59,7 +63,7 @@ export class CanvasRasterizer implements Rasterizer {
     for (const it of items) {
       if (it.type === 'gap') continue;
       if (it.type === 'bitmap') {
-        const x = it.align === 'left' ? 0 : it.align === 'right' ? width - it.bitmap.width : Math.floor((width - it.bitmap.width) / 2);
+        const x = it.left + (it.align === 'left' ? 0 : it.align === 'right' ? it.area - it.bitmap.width : Math.floor((it.area - it.bitmap.width) / 2));
         blit(page, it.bitmap, x, it.y);
         continue;
       }
@@ -68,7 +72,7 @@ export class CanvasRasterizer implements Rasterizer {
       const cw = cell * s.w;
       const ch = LINE_DOTS * s.h;
       const textWidth = it.text.length * cw;
-      const x0 = s.align === 'left' ? 0 : s.align === 'right' ? width - textWidth : Math.floor((width - textWidth) / 2);
+      const x0 = s.left + (s.align === 'left' ? 0 : s.align === 'right' ? s.area - textWidth : Math.floor((s.area - textWidth) / 2));
       if (s.invert) {
         ctx.fillStyle = '#000';
         ctx.fillRect(x0, it.y, textWidth, ch);
@@ -108,11 +112,13 @@ export class CanvasRasterizer implements Rasterizer {
 function layout(ops: Op[], profile: Profile): Item[] {
   const items: Item[] = [];
   let y = 0;
-  const state: State = { align: 'left', font: 'a', w: 1, h: 1, bold: false, underline: 0, invert: false };
+  const state: State = { align: 'left', font: 'a', w: 1, h: 1, bold: false, underline: 0, invert: false, left: 0, area: profile.dots };
   let pending = '';
   const flushLine = (force: boolean) => {
     if (!pending && !force) return;
-    const cols = Math.max(1, Math.floor(profile.columns[state.font] / state.w));
+    // Cell width is fixed by the font; GS W only limits how many cells fit in the area.
+    const cell = Math.max(1, Math.floor(profile.dots / profile.columns[state.font]));
+    const cols = Math.max(1, Math.floor(state.area / cell / state.w));
     const text = pending;
     pending = '';
     const parts: string[] = [];
@@ -150,6 +156,11 @@ function layout(ops: Op[], profile: Profile): Item[] {
         flushLine(false);
         state.font = op.font;
         break;
+      case 'printArea':
+        flushLine(false);
+        state.left = op.leftMargin;
+        state.area = op.width;
+        break;
       case 'size':
         flushLine(false);
         state.w = Math.max(1, Math.min(8, Math.floor(op.width)));
@@ -164,21 +175,21 @@ function layout(ops: Op[], profile: Profile): Item[] {
       case 'qr': {
         flushLine(false);
         const bm = qrBitmap(op.data, op.options);
-        items.push({ type: 'bitmap', bitmap: bm, align: state.align, y, height: bm.height });
+        items.push({ type: 'bitmap', bitmap: bm, align: state.align, left: state.left, area: state.area, y, height: bm.height });
         y += bm.height;
         break;
       }
       case 'raster': {
         flushLine(false);
-        const bm = fitWidth({ width: op.width, height: op.height, bits: op.bits }, Math.min(op.width, profile.dots), 'left');
-        items.push({ type: 'bitmap', bitmap: bm, align: state.align, y, height: bm.height });
+        const bm = fitWidth({ width: op.width, height: op.height, bits: op.bits }, Math.min(op.width, state.area), 'left');
+        items.push({ type: 'bitmap', bitmap: bm, align: state.align, left: state.left, area: state.area, y, height: bm.height });
         y += bm.height;
         break;
       }
       case 'barcode': {
         flushLine(false);
         const bm = barcodeBitmap(op.type, op.data, op.options.width ?? 2, op.options.height ?? 80);
-        items.push({ type: 'bitmap', bitmap: bm, align: state.align, y, height: bm.height });
+        items.push({ type: 'bitmap', bitmap: bm, align: state.align, left: state.left, area: state.area, y, height: bm.height });
         y += bm.height;
         const pos = op.options.position ?? 'below';
         if (pos === 'below' || pos === 'both') {

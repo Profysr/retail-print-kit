@@ -27,7 +27,8 @@ function esc(s: string): string {
 export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptions = {}): string {
   const cell = options.cellWidth ?? 8;
   const paperPx = profile.columns.a * cell;
-  const state = { align: 'left' as Align, font: 'a' as Font, w: 1, h: 1, style: {} as StyleFlags };
+  const state = { align: 'left' as Align, font: 'a' as Font, w: 1, h: 1, style: {} as StyleFlags, left: 0, area: profile.dots };
+  const pxPerDot = paperPx / profile.dots;
   const lines: string[] = [];
   // Text pieces pending on the current line, each carrying the style CSS it was written under.
   let chunks: Array<{ text: string; css: string }> = [];
@@ -43,6 +44,9 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
     const parts = [`text-align:${state.align}`];
     if (state.w !== 1 || state.h !== 1) parts.push(`transform:scale(${state.w},${state.h});transform-origin:${state.align} top`, `height:${state.h}em`);
     if (state.font === 'b') parts.push('font-size:0.78em');
+    if (state.left || state.area !== profile.dots) {
+      parts.push(`margin-left:${state.left * pxPerDot}px`, `width:${state.area * pxPerDot}px`);
+    }
     const s = styleCss();
     if (s) parts.push(s);
     return parts.join(';');
@@ -84,8 +88,12 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
     // forced line when this flush produced nothing (newline blocks).
     if (html || (force && !pushed)) emit();
   };
-  const img = (png: Uint8Array, width: number, alt: string) =>
-    lines.push(`<div class="l" style="text-align:${state.align}"><img alt="${esc(alt)}" width="${Math.round((width / profile.dots) * paperPx)}" src="data:image/png;base64,${toBase64(png)}"></div>`);
+  const img = (png: Uint8Array, width: number, alt: string) => {
+    const areaCss = state.left || state.area !== profile.dots
+      ? `margin-left:${state.left * pxPerDot}px;width:${state.area * pxPerDot}px;`
+      : '';
+    lines.push(`<div class="l" style="text-align:${state.align}${areaCss}"><img alt="${esc(alt)}" width="${Math.round((width / profile.dots) * paperPx)}" src="data:image/png;base64,${toBase64(png)}"></div>`);
+  };
   for (const op of ops) {
     switch (op.kind) {
       case 'text': {
@@ -105,6 +113,7 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
         break;
       case 'align': flush(false); state.align = op.align; break;
       case 'font': flush(false); state.font = op.font; break;
+      case 'printArea': flush(false); state.left = op.leftMargin; state.area = op.width; break;
       case 'size': flush(false); state.w = op.width; state.h = op.height; break;
       case 'style': state.style = op.style; break;
       case 'qr': { flush(false); const b = qrBitmap(op.data, op.options); img(bitmapToPng(b), b.width, `QR ${op.data}`); break; }

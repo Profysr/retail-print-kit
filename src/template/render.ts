@@ -11,6 +11,8 @@ const ALIGN = { left: 'lt', center: 'ct', right: 'rt' } as const;
 export function render(template: Template, data: unknown, profile: Profile): Op[] {
   if (template.version !== 1) throw new Error(`retail-print-kit: unsupported template version ${String(template.version)}`);
   const b = new OpBuilder(profile);
+  // Font A is the printer's power-on font, so only a non-default profile font needs to be sent.
+  if (profile.defaultFont && profile.defaultFont !== 'a') b.setFont(profile.defaultFont);
   renderBlocks(template.blocks, { root: data, current: data }, b);
   return b.operations;
 }
@@ -29,7 +31,7 @@ function renderBlock(block: Block, scope: Scope, b: OpBuilder): void {
       b.text(interpolate(block.value, scope));
       if (block.style) b.style('normal');
       if (block.size) b.size(1, 1);
-      if (block.font) b.setFont('a');
+      if (block.font) b.setFont(b.profile.defaultFont ?? 'a');
       if (block.align && block.align !== 'left') b.align('lt');
       break;
     }

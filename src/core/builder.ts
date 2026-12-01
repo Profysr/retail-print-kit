@@ -29,9 +29,11 @@ const ALIGN: Record<string, Align> = { lt: 'left', ct: 'center', rt: 'right', le
  */
 export class OpBuilder {
   protected ops: Op[] = [];
-  protected font: Font = 'a';
+  protected font: Font;
 
-  constructor(public readonly profile: Profile) {}
+  constructor(public readonly profile: Profile) {
+    this.font = profile.defaultFont ?? 'a';
+  }
 
   /** A copy of the recorded ops. */
   get operations(): Op[] {
@@ -73,10 +75,19 @@ export class OpBuilder {
     return this.push({ kind: 'feed', lines });
   }
 
+  /** Sets horizontal alignment via ESC a: 'left' (0), 'center' (1), 'right' (2). */
   align(align: EscposAlign): this {
     const a = ALIGN[align];
     if (!a) throw new Error(`retail-print-kit: unknown align "${align}"`);
     return this.push({ kind: 'align', align: a });
+  }
+
+  /** Sets the horizontal print area (GS L / GS W). Called before text/barcode/image output. */
+  setPrintArea({ leftMargin, width }: { leftMargin: number; width: number }): this {
+    if (leftMargin < 0) throw new Error(`retail-print-kit: leftMargin must be >= 0, got ${leftMargin}`);
+    if (width <= 0) throw new Error(`retail-print-kit: width must be > 0, got ${width}`);
+    if (leftMargin + width > this.profile.dots) throw new Error(`retail-print-kit: leftMargin + width (${leftMargin + width}) exceeds printable dots (${this.profile.dots})`);
+    return this.push({ kind: 'printArea', leftMargin, width });
   }
 
   setFont(font: Font): this {
