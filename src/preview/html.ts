@@ -92,7 +92,7 @@ export function opsToHtml(ops: Op[], profile: Profile, options: HtmlPreviewOptio
     const areaCss = state.left || state.area !== profile.dots
       ? `margin-left:${state.left * pxPerDot}px;width:${state.area * pxPerDot}px;`
       : '';
-    lines.push(`<div class="l" style="text-align:${state.align}${areaCss}"><img alt="${esc(alt)}" width="${Math.round((width / profile.dots) * paperPx)}" src="data:image/png;base64,${toBase64(png)}"></div>`);
+    lines.push(`<div class="l" style="text-align:${state.align};${areaCss}"><img alt="${esc(alt)}" width="${Math.round((width / profile.dots) * paperPx)}" src="data:image/png;base64,${toBase64(png)}"></div>`);
   };
   for (const op of ops) {
     switch (op.kind) {
