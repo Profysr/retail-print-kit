@@ -169,7 +169,7 @@ test('HTML preview is unchanged when no print area is set', () => {
   assert.ok(html.includes('>hello<'));
 });
 
-test('PNG preview places text inside the print area', () => {
+test('PNG preview ignores the print area (a printer-only concept)', () => {
   const raster = new CanvasRasterizer().render([
     { kind: 'printArea', leftMargin: 40, width: 432 },
     { kind: 'text', text: 'X' },
@@ -181,7 +181,8 @@ test('PNG preview places text inside the print area', () => {
     }
     return -1;
   };
-  // The 12-dot character cell starts at the 40-dot left margin; the glyph sits inside it.
+  // GS L / GS W move the printer's margins only; the PNG always uses the full 576-dot page,
+  // so the 12-dot character cell starts at dot 0 instead of the 40-dot left margin.
   const dot = firstBlackDot(0);
-  assert.ok(dot >= 40 && dot < 52, `text starts at the left margin, got dot ${dot}`);
+  assert.ok(dot >= 0 && dot < 12, `text starts at the page edge, got dot ${dot}`);
 });

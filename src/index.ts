@@ -9,7 +9,7 @@ export type { NetOptions } from './transports/net';
 export * from './core/bitmap';
 export * from './core/status';
 export { CanvasRasterizer, loadCanvasFactory } from './core/rasterizer';
-export type { Rasterizer, CanvasFactory } from './core/rasterizer';
+export type { Rasterizer, CanvasFactory, GrayImage, GrayRasterizer } from './core/rasterizer';
 export type { EncodeContext } from './core/encode';
 export { encodeStarLine } from './core/star-line-encoder';
 export { encodeStarGraphic } from './core/star-graphic-encoder';

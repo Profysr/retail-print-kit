@@ -1,4 +1,5 @@
 import { Bitmap, getPixel } from '../core/bitmap';
+import type { GrayImage } from '../core/rasterizer';
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -80,6 +81,24 @@ export function bitmapToPng(b: Bitmap): Uint8Array {
     }
   }
   const ihdr = new Uint8Array([...u32(b.width), ...u32(b.height), 1, 0, 0, 0, 0]);
+  const png = concat([
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflate(raw)),
+    chunk('IEND', new Uint8Array(0)),
+  ]);
+  return typeof Buffer !== 'undefined' ? Buffer.from(png.buffer, png.byteOffset, png.byteLength) : png;
+}
+
+/** Encodes 8-bit greyscale pixels as a PNG (colour type 0, bit depth 8; 0 = ink). */
+export function grayToPng(g: GrayImage): Uint8Array {
+  const { data, width, height } = g;
+  const raw = new Uint8Array((width + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width + 1)] = 0; // filter: none
+    raw.set(data.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
+  }
+  const ihdr = new Uint8Array([...u32(width), ...u32(height), 8, 0, 0, 0, 0]);
   const png = concat([
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
