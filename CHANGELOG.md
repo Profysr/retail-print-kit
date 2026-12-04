@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4 (2026-12-04)
+
+* `opsToPng(ops, profile, rasterizer, { scale })` renders the PNG at N pixels per printer dot with anti-aliasing, as an 8-bit greyscale image. The dot grid is unchanged, so it is the same receipt at a higher resolution. Without `scale` the PNG is the same 1-bit image as before.
+* The PNG no longer follows `setPrintArea()`: `GS L` / `GS W` move the printer's margins, so the preview always uses the full page width and never clips a line. The printer bytes are unchanged.
+* New exports: `grayToPng`, `GrayImage` and `GrayRasterizer`.
+
 ## 0.4.0 (2026-10-23)
 
 * `retail-print-kit/label-design`: a **Store spot** field (`{{spot}}`, from the item's `spot`) for the item's main spot in the store, such as `A05-B2-S3`. Empty when the item has none, so `when: 'spot'` hides it. Built-in layouts do not use it and print the same bytes.
